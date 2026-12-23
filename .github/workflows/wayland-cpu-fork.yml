@@ -1,0 +1,42 @@
+name: Wayland CPU renderer
+
+on:
+  push:
+    branches: [ci-gpui-wayland-direct-current]
+
+permissions:
+  contents: read
+
+jobs:
+  wayland:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      RUST_BACKTRACE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig1-dev libudev-dev libvulkan-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev sway wtype wl-clipboard mesa-vulkan-drivers libegl-mesa0 meson ninja-build libwayland-bin
+      - name: Check both Linux backends independently
+        run: |
+          cargo check --locked -p gpui_platform_linux --no-default-features --features wayland --tests
+          cargo check --locked -p gpui_platform_linux --no-default-features --features x11 --tests
+      - name: Test Wayland buffer ownership and damage
+        run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland cpu_surface::tests
+      - name: Test release and reuse over a Wayland connection
+        run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland processor_frames_wait_for_the_compositor_to_release_a_buffer
+      - name: Build a virtual keyboard with two levels for the digit keys
+        run: bash .github/scripts/wtype-test-keymap-fork.sh
+      - name: Run native Wayland window tests with WGPU
+        env:
+          GPUI_RENDERER: wgpu
+        run: bash .github/scripts/linux-window-tests.sh wayland
+      - name: Run native Wayland window tests on the CPU
+        env:
+          GPUI_RENDERER: cpu
+        run: bash .github/scripts/linux-window-tests.sh wayland
