@@ -25,3 +25,5 @@ jobs:
           cargo check --locked -p gpui_platform_linux --no-default-features --features x11 --tests
       - name: Test Wayland buffer ownership and damage
         run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland cpu_surface::tests
+      - name: Test release and reuse over a Wayland connection
+        run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland processor_frames_wait_for_the_compositor_to_release_a_buffer
