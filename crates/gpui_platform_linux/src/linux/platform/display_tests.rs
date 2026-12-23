@@ -207,8 +207,14 @@ async fn exercise_display(cx: &mut AsyncApp) {
         copy: None,
     })
     .await;
-    let specs = handle.update(cx, |_, window, _| window.gpu_specs());
-    NEEDLESS_LIBRARIES.set(needless_libraries(&specs.unwrap().unwrap()));
+    let specs = handle
+        .update(cx, |_, window, _| window.gpu_specs())
+        .unwrap()
+        .unwrap();
+    if compositor == "Wayland" && std::env::var("GPUI_RENDERER").as_deref() == Ok("cpu") {
+        assert_eq!(specs.driver_name, "gpui_renderer_cpu");
+    }
+    NEEDLESS_LIBRARIES.set(needless_libraries(&specs));
     let image = Image::from_bytes(ImageFormat::PNG, PNG.to_vec());
     let mixed = ClipboardItem {
         entries: vec![image.clone().into(), TEXT.to_owned().into()],

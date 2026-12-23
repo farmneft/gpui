@@ -18,7 +18,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig1-dev libudev-dev libvulkan-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig1-dev libudev-dev libvulkan-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev sway wtype wl-clipboard
       - name: Check both Linux backends independently
         run: |
           cargo check --locked -p gpui_platform_linux --no-default-features --features wayland --tests
@@ -27,3 +27,7 @@ jobs:
         run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland cpu_surface::tests
       - name: Test release and reuse over a Wayland connection
         run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland processor_frames_wait_for_the_compositor_to_release_a_buffer
+      - name: Run native Wayland window tests on the CPU
+        env:
+          GPUI_RENDERER: cpu
+        run: bash .github/scripts/linux-window-tests.sh wayland
