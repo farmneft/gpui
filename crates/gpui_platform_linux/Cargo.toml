@@ -23,6 +23,7 @@ default = ["wayland", "x11"]
 test-support = ["gpui/test-support"]
 wayland = [
     "dep:accesskit_unix",
+    "gpui_renderer_cpu",
     "gpui_renderer_wgpu",
     "ashpd/wayland",
 

@@ -117,7 +117,9 @@ use gpui::{
     ScrollEvent, ScrollSource, SharedString, Size, TouchPhase, WindowAppearance,
     WindowButtonLayout, WindowKind, WindowParams, point, px, size,
 };
-use gpui_renderer_wgpu::{CompositorGpuHint, GpuContext};
+use gpui_renderer_wgpu::CompositorGpuHint;
+use super::cpu_surface::BufferAvailability;
+use crate::linux::RendererContext;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
 };
@@ -474,7 +476,7 @@ impl Output {
 pub(crate) struct WaylandClientState {
     serial_tracker: SerialTracker,
     globals: Globals,
-    pub(super) gpu_context: GpuContext,
+    renderer_context: RendererContext,
     pub(super) compositor_gpu: Option<CompositorGpuHint>,
     wl_seat: wl_seat::WlSeat, // TODO: Multi seat support
     // Registry global name of `wl_seat`, until the compositor removes it.
@@ -1428,7 +1430,7 @@ impl WaylandConnection {
         })?;
 
         let compositor_gpu = detect_compositor_gpu();
-        let gpu_context = Rc::new(RefCell::new(None));
+        let renderer_context = RendererContext::new();
 
         let (frame_ping, frame_ping_source) =
             calloop::ping::make_ping().context("failed to create Wayland frame ping")?;
@@ -1454,7 +1456,7 @@ impl WaylandConnection {
         let state = Rc::new(RefCell::new(WaylandClientState {
             serial_tracker: SerialTracker::new(),
             globals,
-            gpu_context,
+            renderer_context,
             compositor_gpu,
             wl_seat: seat,
             wl_seat_global: Some(seat_global),
@@ -1740,7 +1742,7 @@ impl WaylandConnection {
         let (window, surface_id) = WaylandWindow::new(
             handle,
             state.globals.clone(),
-            state.gpu_context.clone(),
+            state.renderer_context.clone(),
             compositor_gpu,
             WaylandClientStatePtr(Rc::downgrade(&self.0)),
             params,
@@ -2130,6 +2132,21 @@ delegate_noop!(WaylandClientStatePtr: ignore zwp_primary_selection_device_manage
 delegate_noop!(WaylandClientStatePtr: ignore wl_shm::WlShm);
 delegate_noop!(WaylandClientStatePtr: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(WaylandClientStatePtr: ignore wl_buffer::WlBuffer);
+
+impl Dispatch<wl_buffer::WlBuffer, BufferAvailability> for WaylandClientStatePtr {
+    fn event(
+        _: &mut Self,
+        _: &wl_buffer::WlBuffer,
+        event: wl_buffer::Event,
+        buffer: &BufferAvailability,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_buffer::Event::Release = event {
+            buffer.released();
+        }
+    }
+}
 delegate_noop!(WaylandClientStatePtr: ignore wl_region::WlRegion);
 delegate_noop!(WaylandClientStatePtr: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
