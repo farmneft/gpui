@@ -2,7 +2,7 @@ name: Wayland CPU renderer
 
 on:
   push:
-    branches: [ci-gpui-wayland-cpu]
+    branches: [ci-gpui-wayland-direct-shm]
 
 permissions:
   contents: read
