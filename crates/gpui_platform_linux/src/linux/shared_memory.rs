@@ -27,6 +27,11 @@ impl SharedMemory {
         Ok((Self(memory), file.into()))
     }
 
+    #[cfg(feature = "wayland")]
+    pub(crate) fn read_pixels(&self) -> &[u32] {
+        bytemuck::cast_slice(&self.0)
+    }
+
     pub(crate) fn pixels(&mut self) -> &mut [u32] {
         bytemuck::cast_slice_mut(&mut self.0)
     }
