@@ -215,6 +215,7 @@ async fn exercise_display(cx: &mut AsyncApp) {
     if compositor == "Wayland" && std::env::var("GPUI_RENDERER").as_deref() == Ok("cpu") {
         assert_eq!(specs.driver_name, "gpui_renderer_cpu");
     }
+    eprintln!("Wayland CI driver: {}", specs.driver_name);
     NEEDLESS_LIBRARIES.set(needless_libraries(&specs));
     let image = Image::from_bytes(ImageFormat::PNG, PNG.to_vec());
     let mixed = ClipboardItem {
@@ -1354,6 +1355,7 @@ impl Render for ShiftedDigits {
         div()
             .size_full()
             .track_focus(&self.focus)
+            .on_key_down(|event, _, _| eprintln!("Wayland CI key: {:?}", event.keystroke))
             .on_action(cx.listener(|this, _: &ShiftedOne, _, _| {
                 let _ = this.pressed.unbounded_send(1);
             }))
@@ -1389,8 +1391,10 @@ async fn check_shifted_digit_bindings(cx: &mut AsyncApp) {
     // wtype uploads a new keymap each time, so on Wayland every press also
     // needs the mapper of the new keymap.
     press_keys(handle, &["alt+shift+1"], cx).await;
+    eprintln!("Wayland CI: waiting for Alt+Shift+1 action");
     assert_eq!(pressed.next().await, Some(1));
     press_keys(handle, &["ctrl+shift+2"], cx).await;
+    eprintln!("Wayland CI: waiting for Ctrl+Shift+2 action");
     assert_eq!(pressed.next().await, Some(2));
 
     if cx.update(|cx| cx.compositor_name() == "X11") {
