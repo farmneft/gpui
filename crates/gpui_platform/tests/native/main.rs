@@ -22,6 +22,7 @@ cfg_select! {
         mod state;
         mod transition;
         mod window;
+        mod wayland_probe;
         #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "x11"))]
         mod x11;
 
