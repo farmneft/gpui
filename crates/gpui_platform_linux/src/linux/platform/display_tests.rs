@@ -207,6 +207,7 @@ async fn exercise_display(cx: &mut AsyncApp) {
         copy: None,
     })
     .await;
+    eprintln!("Wayland CI: opened the first window");
     let specs = handle
         .update(cx, |_, window, _| window.gpu_specs())
         .unwrap()
@@ -229,10 +230,13 @@ async fn exercise_display(cx: &mut AsyncApp) {
         handle
             .update(cx, |probe, _, _| probe.copy = Some(item))
             .unwrap();
+        eprintln!("Wayland CI: sending F8");
         press_keys(handle, &["F8"], cx).await;
+        eprintln!("Wayland CI: waiting for F8 key events");
         assert_eq!(received.next().await, Some(Event::Down("f8".into(), false)));
         assert_eq!(received.next().await, Some(Event::Up("f8".into())));
         for &(target, expected) in targets {
+            eprintln!("Wayland CI: pasting {target}");
             assert_eq!(paste(compositor, target).await, expected);
         }
     }
@@ -272,7 +276,9 @@ async fn exercise_display(cx: &mut AsyncApp) {
     handle
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
+    eprintln!("Wayland CI: checking composed input");
     compose::check(cx).await;
+    eprintln!("Wayland CI: checking shifted digit bindings");
     check_shifted_digit_bindings(cx).await;
     #[cfg(feature = "x11")]
     if compositor == "X11" {
@@ -1461,6 +1467,7 @@ async fn press_keys<V: gpui::Render + 'static>(
             })
             .unwrap();
         if let Some(_subscription) = subscription {
+            eprintln!("Wayland CI: waiting for the virtual keyboard to focus the window");
             focused.await.unwrap();
         }
         drop(keyboard.stdin.take());
