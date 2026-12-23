@@ -1,0 +1,27 @@
+name: Wayland CPU on current upstream
+on:
+  push:
+    branches: [ci-gpui-wayland-current]
+permissions:
+  contents: read
+jobs:
+  wayland:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libdbus-1-dev libfontconfig1-dev libudev-dev libvulkan-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - name: Check both backends independently
+        run: |
+          cargo check --locked -p gpui_platform_linux --no-default-features --features wayland --tests
+          cargo check --locked -p gpui_platform_linux --no-default-features --features x11 --tests
+      - name: Check buffer ownership, damage and Wayland release
+        run: |
+          cargo test --locked -p gpui_platform_linux --no-default-features --features wayland cpu_surface::tests
+          cargo test --locked -p gpui_platform_linux --no-default-features --features wayland processor_frames_wait_for_the_compositor_to_release_a_buffer
