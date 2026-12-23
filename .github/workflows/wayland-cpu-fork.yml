@@ -1,0 +1,27 @@
+name: Wayland CPU renderer
+
+on:
+  push:
+    branches: [ci-gpui-wayland-cpu]
+
+permissions:
+  contents: read
+
+jobs:
+  wayland:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig1-dev libudev-dev libvulkan-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - name: Check both Linux backends independently
+        run: |
+          cargo check --locked -p gpui_platform_linux --no-default-features --features wayland --tests
+          cargo check --locked -p gpui_platform_linux --no-default-features --features x11 --tests
+      - name: Test Wayland buffer ownership and damage
+        run: cargo test --locked -p gpui_platform_linux --no-default-features --features wayland cpu_surface::tests
