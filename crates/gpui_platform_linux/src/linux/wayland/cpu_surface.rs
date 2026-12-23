@@ -24,9 +24,8 @@ pub(super) struct WaylandCpuSurface {
     surface: wl_surface::WlSurface,
     size: Size<DevicePixels>,
     format: wl_shm::Format,
-    pixels: Vec<u32>,
     buffers: Vec<Buffer>,
-    presented: bool,
+    presented: Option<usize>,
 }
 
 #[derive(Clone, Default)]
@@ -66,10 +65,15 @@ impl WaylandCpuSurface {
             surface,
             size: Size::default(),
             format: wl_shm::Format::Argb8888,
-            pixels: Vec::new(),
             buffers: Vec::new(),
-            presented: false,
+            presented: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn buffer_pixels(&self, id: u32) -> &[u32] {
+        let buffer = self.buffers.iter().find(|buffer| buffer.proxy.id().protocol_id() == id).unwrap();
+        buffer.memory.read_pixels()
     }
 
     fn buffer(&self, pixels: usize) -> anyhow::Result<Buffer> {
@@ -104,8 +108,7 @@ impl CpuSurface for WaylandCpuSurface {
             wl_shm::Format::Xrgb8888
         };
         self.buffers.clear();
-        self.pixels = Vec::new();
-        self.presented = false;
+        self.presented = None;
     }
 
     fn draw(&mut self, renderer: &mut CpuRenderer, scene: &Scene) -> anyhow::Result<bool> {
@@ -121,16 +124,28 @@ impl CpuSurface for WaylandCpuSurface {
             return Ok(false);
         };
 
-        if self.pixels.is_empty() {
-            self.pixels.try_reserve_exact(count)?;
-            self.pixels.resize(count, 0);
+        if let Some(latest) = self.presented {
+            if latest != slot {
+                let (previous, next): (&Buffer, &mut Buffer) = if latest < slot {
+                    let (before, after) = self.buffers.split_at_mut(slot);
+                    (&before[latest], &mut after[0])
+                } else {
+                    let (before, after) = self.buffers.split_at_mut(latest);
+                    (&after[0], &mut before[slot])
+                };
+                copy_rows(previous.memory.read_pixels(), next.memory.pixels(), width, next.pending);
+            }
+        } else {
             renderer.forget();
         }
-        let canvas = Canvas::new(&mut self.pixels, self.size.width.into(), self.size.height.into());
+        let buffer = &mut self.buffers[slot];
+        buffer.pending = Bounds::default();
+        let canvas = Canvas::new(buffer.memory.pixels(), self.size.width.into(), self.size.height.into());
         let changed = renderer.draw(scene, canvas, 1);
         for region in changed.iter().copied() {
             let bounds = Bounds::from(region);
-            for buffer in &mut self.buffers {
+            for (index, buffer) in self.buffers.iter_mut().enumerate() {
+                if index == slot { continue; }
                 buffer.pending = if buffer.pending.is_empty() {
                     bounds
                 } else {
@@ -151,16 +166,15 @@ impl CpuSurface for WaylandCpuSurface {
         }
 
         let buffer = &mut self.buffers[slot];
-        copy_rows(&self.pixels, buffer.memory.pixels(), width, std::mem::take(&mut buffer.pending));
         buffer.availability.submit();
         self.surface.attach(Some(&buffer.proxy), 0, 0);
         self.surface.commit();
-        self.presented = true;
+        self.presented = Some(slot);
         Ok(true)
     }
 
     fn is_intact(&self) -> bool {
-        self.presented
+        self.presented.is_some()
     }
 }
 
