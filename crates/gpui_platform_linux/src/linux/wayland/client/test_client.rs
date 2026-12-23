@@ -264,7 +264,7 @@ fn send_event(
 
 #[test]
 fn processor_frames_wait_for_the_compositor_to_release_a_buffer() {
-    use gpui::{DevicePixels, Scene, size};
+    use gpui::{Bounds, ContentMask, DevicePixels, Quad, Scene, point, rgb, size};
     use gpui_renderer_cpu::CpuRenderer;
     use wayland_client::protocol::{wl_buffer, wl_surface};
 
@@ -277,23 +277,45 @@ fn processor_frames_wait_for_the_compositor_to_release_a_buffer() {
     let mut target = WaylandCpuSurface::new(surface, client.state().globals.clone());
     target.configure(size(DevicePixels(16), DevicePixels(16)), true);
     let mut renderer = CpuRenderer::default();
-    let scene = Scene::default();
+    let scene = |left, right| {
+        let mut scene = Scene::default();
+        for (x, color) in [(0., left), (8., right)] {
+            let bounds = Bounds::new(point(x.into(), 0.0.into()), size(8.0.into(), 16.0.into()));
+            scene.insert_primitive(Quad {
+                bounds,
+                content_mask: ContentMask { bounds },
+                background: rgb(color).into(),
+                ..Quad::default()
+            });
+        }
+        scene.finish();
+        scene
+    };
+    let original = scene(0xff0000, 0xff0000);
+    let next = scene(0x00ff00, 0xff0000);
+    let latest = scene(0x00ff00, 0x0000ff);
     let attached = |client: &TestClient| {
         client.last_request(surface_id, wl_surface::REQ_ATTACH_OPCODE).unwrap()[0]
     };
 
-    assert!(target.draw(&mut renderer, &scene).unwrap());
+    assert!(target.draw(&mut renderer, &original).unwrap());
     let first = attached(&client);
     assert_ne!(first, 0);
-    assert!(target.draw(&mut renderer, &scene).unwrap());
+    let original_pixels = target.buffer_pixels(first).to_vec();
+    assert!(target.draw(&mut renderer, &next).unwrap());
     let second = attached(&client);
-    assert!(target.draw(&mut renderer, &scene).unwrap());
+    assert!(target.draw(&mut renderer, &latest).unwrap());
     let third = attached(&client);
     assert!(first != second && first != third && second != third);
-    assert!(!target.draw(&mut renderer, &scene).unwrap());
+    assert!(!target.draw(&mut renderer, &latest).unwrap());
     assert_eq!(attached(&client), third);
+    assert_eq!(target.buffer_pixels(first), original_pixels);
+    let latest_pixels = target.buffer_pixels(third).to_vec();
+    assert_ne!(latest_pixels[0], original_pixels[0]);
+    assert_ne!(latest_pixels[15], original_pixels[15]);
 
     client.emit(first, wl_buffer::EVT_RELEASE_OPCODE, &[]);
-    assert!(target.draw(&mut renderer, &scene).unwrap());
+    assert!(target.draw(&mut renderer, &latest).unwrap());
     assert_eq!(attached(&client), first);
+    assert_eq!(target.buffer_pixels(first), latest_pixels);
 }

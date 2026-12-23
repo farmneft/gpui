@@ -72,6 +72,12 @@ impl WaylandCpuSurface {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn buffer_pixels(&mut self, id: u32) -> &[u32] {
+        let buffer = self.buffers.iter_mut().find(|buffer| buffer.proxy.id().protocol_id() == id).unwrap();
+        buffer.memory.pixels()
+    }
+
     fn buffer(&self, pixels: usize) -> anyhow::Result<Buffer> {
         let length = i32::try_from(pixels * size_of::<u32>())?;
         let width = i32::from(self.size.width);
