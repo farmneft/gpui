@@ -261,3 +261,39 @@ fn send_event(
     message.extend(arguments);
     socket.write_all(&message)
 }
+
+#[test]
+fn processor_frames_wait_for_the_compositor_to_release_a_buffer() {
+    use gpui::{DevicePixels, Scene, size};
+    use gpui_renderer_cpu::CpuRenderer;
+    use wayland_client::protocol::{wl_buffer, wl_surface};
+
+    use crate::linux::{CpuSurface, wayland::cpu_surface::WaylandCpuSurface};
+
+    let mut client = TestClient::connect();
+    let window = client.open_window();
+    let surface = window.0.surface();
+    let surface_id = surface.id().protocol_id();
+    let mut target = WaylandCpuSurface::new(surface, client.state().globals.clone());
+    target.configure(size(DevicePixels(16), DevicePixels(16)), true);
+    let mut renderer = CpuRenderer::default();
+    let scene = Scene::default();
+    let attached = |client: &TestClient| {
+        client.last_request(surface_id, wl_surface::REQ_ATTACH_OPCODE).unwrap()[0]
+    };
+
+    assert!(target.draw(&mut renderer, &scene).unwrap());
+    let first = attached(&client);
+    assert_ne!(first, 0);
+    assert!(target.draw(&mut renderer, &scene).unwrap());
+    let second = attached(&client);
+    assert!(target.draw(&mut renderer, &scene).unwrap());
+    let third = attached(&client);
+    assert!(first != second && first != third && second != third);
+    assert!(!target.draw(&mut renderer, &scene).unwrap());
+    assert_eq!(attached(&client), third);
+
+    client.emit(first, wl_buffer::EVT_RELEASE_OPCODE, &[]);
+    assert!(target.draw(&mut renderer, &scene).unwrap());
+    assert_eq!(attached(&client), first);
+}
