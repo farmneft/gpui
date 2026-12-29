@@ -227,6 +227,7 @@ fn isolated_display_keeps_the_surface_while_an_edge_is_dragged() {
     let mut display = Display::connect();
     display.require(RendererKind::Wgpu);
     let (mut window, id) = display.open_window(1);
+    let is_software = window.gpu_specs().unwrap().is_software_emulated;
     window.map_window().unwrap();
     let resized = Rc::new(Cell::new(false));
     window.on_resize(Box::new({
@@ -257,7 +258,9 @@ fn isolated_display_keeps_the_surface_while_an_edge_is_dragged() {
     // A window that gets one new size, for example a maximized one, has a surface of that size.
     assert_eq!(resize(&mut display, 120), (120, 100));
     for width in (121..=200).chain((90..200).rev()) {
-        assert_eq!(resize(&mut display, width), (256, 100));
+        // A software adapter copies the frame it kept, which is as large as its surface.
+        let kept = if is_software { width as u16 } else { 256 };
+        assert_eq!(resize(&mut display, width), (kept, 100));
     }
 
     let surface_size = Cell::new((0, 0));
